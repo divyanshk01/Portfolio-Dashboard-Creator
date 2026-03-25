@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TradePulse — F&O P&L Analyser</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #f4f4f4; --surface: #ffffff; --border: #e0e0e0;
+  --text: #1a1a1a; --text2: #5a5a5a; --text3: #999;
+  --green: #27ae60; --green-bg: #eafaf1; --green-border: #a9dfbf;
+  --red: #e74c3c; --red-bg: #fdedec; --red-border: #f5b7b1;
+  --blue: #387ed1; --nav-h: 56px; --radius: 4px;
+}
+
+body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); font-size: 13px; line-height: 1.5; }
+
+/* ── NAV ── */
+.nav { position: sticky; top: 0; z-index: 100; background: #fff; border-bottom: 1px solid var(--border); height: var(--nav-h); display: flex; align-items: center; padding: 0 24px; }
+.nav-logo { font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 8px; text-decoration: none; color: inherit; }
+.nav-logo .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--blue); }
+.nav-right { margin-left: auto; }
+
+.btn { padding: 8px 16px; border-radius: var(--radius); font-size: 12px; font-weight: 500; cursor: pointer; border: 1px solid var(--border); background: #fff; }
+.btn.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+
+/* ── PAGE ── */
+.page { max-width: 1000px; margin: 0 auto; padding: 24px 16px; }
+
+/* ── UPLOAD & MAPPER ── */
+.card { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 32px; max-width: 600px; margin: 40px auto; }
+.paste-area { width: 100%; min-height: 120px; padding: 12px; margin: 15px 0; border: 1px solid var(--border); border-radius: 4px; font-family: inherit; font-size: 12px; }
+.mapper-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin: 20px 0; }
+.mf label { display: block; font-size: 11px; color: var(--text2); margin-bottom: 4px; font-weight: 600; text-transform: uppercase; }
+.mf select { width: 100%; padding: 8px; border-radius: 4px; border: 1px solid var(--border); }
+
+/* ── DASHBOARD ── */
+.stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 24px; }
+.stat-box { background: #fff; border: 1px solid var(--border); padding: 16px; border-radius: 6px; }
+.stat-box .lbl { font-size: 11px; color: var(--text3); font-weight: 600; text-transform: uppercase; margin-bottom: 4px; }
+.stat-box .val { font-size: 20px; font-weight: 600; }
+.val.g { color: var(--green); } .val.r { color: var(--red); }
+
+/* ── CALENDAR ── */
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.cal-dh { font-size: 11px; font-weight: 600; color: var(--text3); text-align: center; padding: 8px 0; text-transform: uppercase; }
+.cal-day {
+  background: #fff; border: 1px solid var(--border); aspect-ratio: 1.1 / 1; border-radius: 6px;
+  display: flex; flex-direction: column; padding: 6px; position: relative; cursor: pointer;
+}
+.cal-day:hover { border-color: var(--blue); box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+.cal-day .d-num { font-size: 11px; color: var(--text3); font-weight: 500; }
+.cal-day .d-amt { margin-top: auto; font-size: 12px; font-weight: 600; text-align: right; }
+.cal-day.profit { background: var(--green-bg); border-color: var(--green-border); }
+.cal-day.profit .d-amt { color: var(--green); }
+.cal-day.loss { background: var(--red-bg); border-color: var(--red-border); }
+.cal-day.loss .d-amt { color: var(--red); }
+.cal-day.empty { background: transparent; border: none; cursor: default; }
+
+/* ── DETAILS ── */
+.detail-panel { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 20px; margin-top: 24px; display: none; }
+.d-title { font-weight: 600; font-size: 15px; margin-bottom: 16px; }
+.d-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.d-table th { text-align: left; padding: 10px; border-bottom: 1px solid var(--border); color: var(--text3); font-weight: 600; font-size: 11px; text-transform: uppercase; }
+.d-table td { padding: 10px; border-bottom: 1px solid #f9f9f9; }
+.td-g { color: var(--green); font-weight: 600; }
+.td-r { color: var(--red); font-weight: 600; }
+
+#loader { position: fixed; inset:0; background: rgba(255,255,255,0.8); display:none; align-items:center; justify-content:center; z-index:1000; }
+</style>
+</head>
+<body>
+
+<div id="loader">Processing...</div>
+
+<nav class="nav">
+  <a class="nav-logo" href="index.html"><span class="dot"></span>TradePulse</a>
+  <div class="nav-right">
+    <button class="btn" id="navReset" onclick="location.reload()" style="display:none">Reset</button>
+  </div>
+</nav>
+
+<div class="page" id="uploadPage">
+  <div class="card">
+    <h2 style="margin-bottom:8px">Analyse Trades</h2>
+    <p style="color:var(--text2); font-size:13px">Upload your broker P&L (XLSX/CSV) or paste trade rows below.</p>
+    <textarea class="paste-area" id="pasteArea" placeholder="Paste rows from Excel here..."></textarea>
+    <button class="btn primary" onclick="parsePaste()" style="width:100%">Analyse Pasted Data</button>
+    <div style="text-align:center; margin:15px 0; color:var(--text3); font-size:11px">OR</div>
+    <input type="file" id="fileInput" accept=".csv,.xlsx,.xls" style="display:none">
+    <button class="btn" onclick="document.getElementById('fileInput').click()" style="width:100%">Upload Report File</button>
+  </div>
+</div>
+
+<div class="page" id="mapperPage" style="display:none">
+  <div class="card">
+    <h2>Map Columns</h2>
+    <p id="rowCount" style="font-size:12px; color:var(--text2); margin-top:4px"></p>
+    <div class="mapper-grid" id="mapperGrid"></div>
+    <div style="display:flex; gap:10px">
+       <button class="btn primary" onclick="runAnalysis()" style="flex:1">View Dashboard</button>
+       <button class="btn" onclick="location.reload()">Back</button>
+    </div>
+  </div>
+</div>
+
+<div class="page" id="dashboard" style="display:none">
+  <div class="stats-row" id="statsRow"></div>
+  
+  <div style="background:#fff; border:1px solid var(--border); border-radius:8px; padding:20px">
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:20px">
+      <div style="display:flex; align-items:center; gap:10px">
+        <button class="btn" onclick="chgMo(-1)">‹</button>
+        <span id="moLbl" style="font-weight:600; font-size:15px; width:140px; text-align:center"></span>
+        <button class="btn" onclick="chgMo(1)">›</button>
+      </div>
+      <select id="yrSel" class="btn" onchange="chgYr()"></select>
+    </div>
+    <div class="cal-grid" id="calGrid"></div>
+  </div>
+
+  <div class="detail-panel" id="detailPanel">
+    <div class="d-title" id="detailTitle"></div>
+    <div style="overflow-x:auto">
+      <table class="d-table">
+        <thead>
+          <tr>
+            <th>Symbol</th>
+            <th>Qty</th>
+            <th>Gross P&amp;L</th>
+            <th>Est. Charges</th>
+            <th>Net P&amp;L</th>
+          </tr>
+        </thead>
+        <tbody id="dbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+let rows=[], headers=[], cols={}, daily={}, allYears=[], curY, curM;
+
+// --- File & Data Parsing ---
+function findDataStart(dataArray) {
+  const keywords = ['date', 'symbol', 'scrip', 'realized', 'quantity', 'qty', 'p&l', 'profit'];
+  for (let i = 0; i < Math.min(dataArray.length, 50); i++) {
+    const rowValues = Object.values(dataArray[i]).map(v => String(v).toLowerCase());
+    if (keywords.filter(k => rowValues.some(rv => rv.includes(k))).length >= 2) {
+      return { headers: Object.values(dataArray[i]), data: dataArray.slice(i + 1) };
+    }
+  }
+  return { headers: Object.keys(dataArray[0] || {}), data: dataArray };
+}
+
+document.getElementById('fileInput').onchange = e => {
+  const file = e.target.files[0];
+  const reader = new FileReader();
+  reader.onload = evt => {
+    const ext = file.name.split('.').pop().toLowerCase();
+    let raw;
+    if(ext==='csv') {
+      raw = Papa.parse(evt.target.result, {header:false, skipEmptyLines:true}).data;
+    } else {
+      const wb = XLSX.read(evt.target.result, {type:'array', cellDates:true});
+      raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, defval:''});
+    }
+    const proc = findDataStart(raw);
+    headers = proc.headers;
+    rows = proc.data.map(arr => {
+      let obj = {}; headers.forEach((h, idx) => obj[h] = arr[idx]);
+      return obj;
+    }).filter(r => Object.values(r).join('').length > 5);
+    autoMap();
+  };
+  if(file.name.endsWith('.csv')) reader.readAsText(file); else reader.readAsArrayBuffer(file);
+};
+
+function parsePaste(){
+  const lines = document.getElementById('pasteArea').value.trim().split('\n').map(l => l.split('\t'));
+  const proc = findDataStart(lines);
+  headers = proc.headers;
+  rows = proc.data.map(arr => {
+    let obj = {}; headers.forEach((h, idx) => obj[h] = arr[idx]);
+    return obj;
+  });
+  autoMap();
+}
+
+function autoMap(){
+  const rx = { date: /date|time/i, pnl: /p[&n].?l|profit|realized/i, sym: /symbol|scrip/i, qty: /qty|quantity/i, buy: /buy.?price|avg.?buy/i, sell: /sell.?price|avg.?sell/i };
+  cols = {};
+  headers.forEach(h => { for(const[k,p] of Object.entries(rx)) if(!cols[k]&&p.test(h)) cols[k]=h; });
+  document.getElementById('rowCount').textContent = `Found ${rows.length} rows of trade data.`;
+  const fields=[{k:'date',l:'Date'},{k:'pnl',l:'Gross P&L'},{k:'sym',l:'Symbol'},{k:'qty',l:'Quantity'},{k:'buy',l:'Buy Price'},{k:'sell',l:'Sell Price'}];
+  document.getElementById('mapperGrid').innerHTML = fields.map(f=>`
+    <div class="mf"><label>${f.l}</label>
+    <select id="mp_${f.k}"><option value="">-- skip --</option>
+    ${headers.map(h=>`<option value="${h}"${cols[f.k]===h?' selected':''}>${h}</option>`).join('')}
+    </select></div>`).join('');
+  document.getElementById('uploadPage').style.display='none';
+  document.getElementById('mapperPage').style.display='block';
+}
+
+// --- Analysis ---
+function runAnalysis(){
+  ['date','pnl','sym','qty','buy','sell'].forEach(k=>cols[k]=document.getElementById('mp_'+k).value);
+  buildDaily();
+  document.getElementById('mapperPage').style.display='none';
+  document.getElementById('dashboard').style.display='block';
+  document.getElementById('navReset').style.display='inline-flex';
+  const keys = Object.keys(daily).sort();
+  allYears = [...new Set(keys.map(k=>+k.slice(0,4)))].sort();
+  const last = keys[keys.length-1];
+  curY = +last.slice(0,4); curM = +last.slice(5,7)-1;
+  buildYrSel(); buildStats(keys); renderCal();
+}
+
+function parseN(v){ return parseFloat(String(v || 0).replace(/[₹,\s]/g,'')) || 0; }
+
+function buildDaily(){
+  daily={};
+  rows.forEach(r=>{
+    let dt = r[cols.date];
+    if(!(dt instanceof Date)) dt = new Date(dt);
+    if(isNaN(dt)) return;
+    const k = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+    const gpnl = parseN(r[cols.pnl]);
+    const q = Math.abs(parseN(r[cols.qty])), bp = parseN(r[cols.buy]), sp = parseN(r[cols.sell]);
+    const turn = (bp+sp)*q;
+    let charges = 0;
+    if(turn > 0){
+        const isOpt = /CE|PE|OPT/i.test(r[cols.sym]);
+        const stt = isOpt ? (sp*q*0.00125) : (sp*q*0.0002);
+        const exc = isOpt ? (turn*0.000495) : (turn*0.0000173);
+        charges = 40 + stt + exc + ((40+exc)*0.18) + (turn*0.000001);
+    }
+    if(!daily[k]) daily[k] = {gross:0, charges:0, net:0, trades:[]};
+    daily[k].gross += gpnl;
+    daily[k].charges += charges;
+    daily[k].net += (gpnl - charges);
+    daily[k].trades.push({...r, _gpnl: gpnl, _chg: charges, _net: gpnl - charges});
+  });
+}
+
+function buildStats(keys){
+  let tG=0, tC=0, tN=0, winD=0;
+  keys.forEach(k=>{ tG+=daily[k].gross; tC+=daily[k].charges; tN+=daily[k].net; if(daily[k].net>0) winD++; });
+  document.getElementById('statsRow').innerHTML = `
+    <div class="stat-box"><div class="lbl">Gross P&amp;L</div><div class="val">₹${Math.round(tG).toLocaleString()}</div></div>
+    <div class="stat-box"><div class="lbl">Charges</div><div class="val" style="color:var(--text2)">₹${Math.round(tC).toLocaleString()}</div></div>
+    <div class="stat-box"><div class="lbl">Net P&amp;L</div><div class="val ${tN>=0?'g':'r'}">₹${Math.round(tN).toLocaleString()}</div></div>
+    <div class="stat-box"><div class="lbl">Win Rate</div><div class="val">${Math.round(winD/keys.length*100)}%</div></div>`;
+}
+
+function renderCal(){
+  const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  document.getElementById('moLbl').textContent = `${M[curM]} ${curY}`;
+  const g = document.getElementById('calGrid');
+  g.innerHTML = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<div class="cal-dh">${d}</div>`).join('');
+  const first = new Date(curY, curM, 1).getDay();
+  for(let i=0; i<first; i++) g.innerHTML += `<div class="cal-day empty"></div>`;
+  const dim = new Date(curY, curM+1, 0).getDate();
+  for(let d=1; d<=dim; d++){
+    const k = `${curY}-${String(curM+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const day = daily[k];
+    let cls = 'cal-day', amtHtml = '', oc = '';
+    if(day){
+      cls += day.net >= 0 ? ' profit' : ' loss';
+      amtHtml = `<div class="d-amt">₹${Math.round(day.net)}</div>`;
+      oc = `onclick="showDetail('${k}')"`;
+    }
+    g.innerHTML += `<div class="${cls}" ${oc}><div class="d-num">${d}</div>${amtHtml}</div>`;
+  }
+}
+
+function showDetail(k){
+  const day = daily[k];
+  document.getElementById('detailTitle').textContent = `Trades on ${k}`;
+  document.getElementById('dbody').innerHTML = day.trades.map(t => `
+    <tr>
+      <td>${t[cols.sym]}</td>
+      <td>${t[cols.qty]}</td>
+      <td class="${t._gpnl>=0?'td-g':'td-r'}">₹${Math.round(t._gpnl)}</td>
+      <td style="color:var(--text3)">₹${Math.round(t._chg)}</td>
+      <td class="${t._net>=0?'td-g':'td-r'}">₹${Math.round(t._net)}</td>
+    </tr>
+  `).join('');
+  document.getElementById('detailPanel').style.display = 'block';
+  document.getElementById('detailPanel').scrollIntoView({behavior:'smooth'});
+}
+
+function buildYrSel(){ document.getElementById('yrSel').innerHTML = allYears.map(y=>`<option value="${y}"${y===curY?' selected':''}>${y}</option>`).join(''); }
+function chgMo(d){ curM+=d; if(curM<0){curM=11;curY--;} if(curM>11){curM=0;curY++;} renderCal(); }
+function chgYr(){ curY=+document.getElementById('yrSel').value; renderCal(); }
+</script>
+</body>
+</html>

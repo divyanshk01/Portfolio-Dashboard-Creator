@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TradePulse — F&O P&L Analyser</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #f4f4f4;
+  --surface: #ffffff;
+  --surface2: #f8f8f8;
+  --border: #e0e0e0;
+  --border2: #ebebeb;
+  --text: #1a1a1a;
+  --text2: #5a5a5a;
+  --text3: #999;
+  --green: #27ae60;
+  --green-bg: #eafaf1;
+  --green-border: #a9dfbf;
+  --red: #e74c3c;
+  --red-bg: #fdedec;
+  --red-border: #f5b7b1;
+  --blue: #387ed1;
+  --blue-bg: #eaf2fb;
+  --nav-h: 56px;
+  --radius: 4px;
+  --radius-lg: 6px;
+}
+
+body {
+  font-family: 'Inter', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+  min-height: 100vh;
+}
+
+/* ── NAV ── */
+.nav {
+  position: sticky; top: 0; z-index: 100;
+  background: #fff;
+  border-bottom: 1px solid var(--border);
+  height: var(--nav-h);
+  display: flex; align-items: center;
+  padding: 0 24px;
+  gap: 32px;
+}
+.nav-logo {
+  font-size: 18px; font-weight: 600;
+  color: var(--text); letter-spacing: -0.3px;
+  display: flex; align-items: center; gap: 8px;
+  text-decoration: none;
+}
+.nav-logo .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--blue); }
+.nav-tag {
+  font-size: 11px; color: var(--text3);
+  border-left: 1px solid var(--border);
+  padding-left: 16px;
+  font-weight: 400;
+}
+.nav-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 14px; border-radius: var(--radius);
+  font-size: 12px; font-weight: 500; cursor: pointer;
+  border: 1px solid var(--border); background: #fff;
+  color: var(--text); transition: background 0.15s, border-color 0.15s;
+  font-family: 'Inter', sans-serif;
+}
+.btn:hover { background: var(--bg); }
+.btn.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+.btn.primary:hover { background: #2d6dbf; border-color: #2d6dbf; }
+.btn.sm { padding: 5px 10px; font-size: 11px; }
+
+/* ── PAGE ── */
+.page { max-width: 1100px; margin: 0 auto; padding: 24px 16px 60px; }
+
+/* ── UPLOAD ── */
+.upload-card {
+  background: #fff; border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 40px 32px;
+  text-align: center; max-width: 640px; margin: 40px auto;
+}
+.upload-card h2 { font-size: 17px; font-weight: 600; margin-bottom: 6px; }
+.upload-card p { color: var(--text2); font-size: 13px; margin-bottom: 28px; line-height: 1.7; }
+.paste-area {
+  width: 100%; min-height: 150px;
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 12px 14px;
+  font-family: 'Inter', sans-serif; font-size: 12px;
+  color: var(--text); resize: vertical; outline: none;
+  transition: border-color 0.2s;
+}
+.paste-area:focus { border-color: var(--blue); }
+.paste-hint {
+  font-size: 11px; color: var(--text3); margin-top: 8px;
+  text-align: left; line-height: 1.8;
+}
+.upload-actions { display: flex; gap: 8px; margin-top: 16px; }
+.upload-actions .btn { flex: 1; justify-content: center; }
+.divider-text {
+  display: flex; align-items: center; gap: 12px;
+  color: var(--text3); font-size: 11px; margin: 20px 0;
+}
+.divider-text::before, .divider-text::after {
+  content: ''; flex: 1; height: 1px; background: var(--border);
+}
+.file-zone {
+  border: 1.5px dashed var(--border);
+  border-radius: var(--radius); padding: 20px;
+  cursor: pointer; transition: border-color 0.2s, background 0.2s;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.file-zone:hover { border-color: var(--blue); background: var(--blue-bg); }
+.file-zone span { font-size: 12px; color: var(--text2); }
+.file-zone .ico { font-size: 16px; }
+.err-msg {
+  background: var(--red-bg); border: 1px solid var(--red-border);
+  border-radius: var(--radius); padding: 10px 14px;
+  font-size: 12px; color: var(--red); margin-top: 12px; display: none;
+}
+#fileInput { display: none; }
+
+/* ── MAPPER ── */
+.mapper-card {
+  background: #fff; border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 28px 28px;
+  max-width: 640px; margin: 40px auto;
+}
+.mapper-card h2 { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+.mapper-card .sub { font-size: 12px; color: var(--text2); margin-bottom: 20px; }
+.mapper-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 20px; }
+.mf label { display: block; font-size: 11px; color: var(--text2); margin-bottom: 5px; font-weight: 500; letter-spacing: 0.2px; text-transform: uppercase; }
+.mf select {
+  width: 100%; padding: 8px 10px;
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: var(--radius); font-family: 'Inter', sans-serif;
+  font-size: 12px; color: var(--text); cursor: pointer; outline: none;
+}
+.mf select:focus { border-color: var(--blue); }
+.charge-box {
+  grid-column: 1 / -1; margin-top: 10px; background: var(--surface2);
+  padding: 16px; border-radius: var(--radius); border: 1px solid var(--border);
+}
+
+/* ── DASHBOARD ── */
+#dashboard { display: none; }
+
+.dash-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 20px; flex-wrap: wrap; gap: 10px;
+}
+.dash-header h1 { font-size: 16px; font-weight: 600; }
+.dash-header .meta { font-size: 12px; color: var(--text3); }
+
+/* Stats */
+.stats-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 10px; margin-bottom: 20px; }
+.stat-box {
+  background: #fff; border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 14px 16px;
+}
+.stat-box .slbl { font-size: 11px; color: var(--text3); margin-bottom: 4px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.3px; }
+.stat-box .sval { font-size: 18px; font-weight: 600; line-height: 1.2; }
+.stat-box .ssub { font-size: 11px; color: var(--text3); margin-top: 2px; }
+.sval.g { color: var(--green); }
+.sval.r { color: var(--red); }
+.sval.b { color: var(--blue); }
+
+/* Bar chart */
+.bar-wrap { display: flex; align-items: flex-end; gap: 5px; height: 120px; overflow-x: auto; padding-bottom: 0; }
+.bc { display: flex; flex-direction: column; align-items: center; min-width: 34px; flex: 1; height: 100%; justify-content: flex-end; cursor: pointer; }
+.bc:hover .bbar { opacity: 0.7; }
+.bbar { width: 100%; border-radius: 2px 2px 0 0; min-height: 2px; transition: height 0.4s ease; }
+.bbar.pg { background: var(--green); }
+.bbar.pr { background: var(--red); }
+.blbl { font-size: 9px; color: var(--text3); margin-top: 5px; white-space: nowrap; }
+.bar-axis { border-top: 1px solid var(--border2); margin-top: 0; }
+
+/* Calendar */
+.panel {
+  background: #fff; border: 1px solid var(--border);
+  border-radius: var(--radius-lg); margin-bottom: 14px;
+  overflow: hidden;
+}
+.panel-head {
+  padding: 12px 18px; border-bottom: 1px solid var(--border2);
+  font-size: 13px; font-weight: 500;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.panel-body { padding: 18px; }
+
+.cal-nav-btn {
+  width: 28px; height: 28px; border-radius: var(--radius);
+  border: 1px solid var(--border); background: #fff;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; font-size: 14px; color: var(--text2);
+  transition: background 0.15s;
+}
+.cal-nav-btn:hover { background: var(--bg); }
+.yr-sel {
+  padding: 5px 8px; border-radius: var(--radius);
+  border: 1px solid var(--border); background: #fff;
+  font-family: 'Inter', sans-serif; font-size: 12px; color: var(--text);
+  cursor: pointer; outline: none;
+}
+.legend { display: flex; gap: 16px; margin-left: auto; }
+.leg { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text3); }
+.leg-sq { width: 11px; height: 11px; border-radius: 2px; }
+
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.cal-dh { font-size: 10px; font-weight: 500; color: var(--text3); text-align: center; padding: 6px 0; text-transform: uppercase; }
+.cal-day {
+  aspect-ratio: 1; border-radius: var(--radius);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 500; border: 1px solid transparent;
+  transition: transform 0.1s; min-height: 38px; cursor: default;
+}
+.cal-day.empty { background: transparent; }
+.cal-day.no-trade { background: var(--bg); color: var(--text3); border-color: var(--border2); }
+.cal-day.profit {
+  background: var(--green-bg); border-color: var(--green-border);
+  color: var(--green); cursor: pointer;
+}
+.cal-day.profit:hover { transform: scale(1.06); background: #d5f5e3; }
+.cal-day.loss {
+  background: var(--red-bg); border-color: var(--red-border);
+  color: var(--red); cursor: pointer;
+}
+.cal-day.loss:hover { transform: scale(1.06); background: #fadbd8; }
+.day-num { font-size: 12px; font-weight: 500; line-height: 1; }
+.day-pnl { font-size: 8.5px; margin-top: 2px; font-weight: 400; }
+
+/* Detail panel */
+.detail-panel {
+  background: #fff; border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 16px 18px; margin-top: 12px; display: none;
+  animation: fadeSlide 0.18s ease;
+}
+@keyframes fadeSlide { from { opacity:0; transform:translateY(-6px); } to { opacity:1; transform:translateY(0); } }
+.detail-title { font-size: 13px; font-weight: 600; margin-bottom: 12px; display: flex; align-items: center; gap: 10px; }
+.detail-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 10px; border-radius: 100px; font-size: 11px; font-weight: 500;
+}
+.detail-badge.g { background: var(--green-bg); color: var(--green); }
+.detail-badge.r { background: var(--red-bg); color: var(--red); }
+
+.dtable { width: 100%; border-collapse: collapse; font-size: 12px; }
+.dtable th {
+  font-size: 10px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.3px;
+  color: var(--text3); text-align: left; padding: 7px 10px;
+  border-bottom: 1px solid var(--border2); background: var(--surface2);
+}
+.dtable td { padding: 8px 10px; border-bottom: 1px solid var(--border2); color: var(--text); }
+.dtable tr:last-child td { border-bottom: none; }
+.dtable tr:hover td { background: #fafafa; }
+.td-g { color: var(--green); font-weight: 500; }
+.td-r { color: var(--red); font-weight: 500; }
+
+/* Streak */
+.streak-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.streak-box { background: var(--surface2); border-radius: var(--radius); padding: 14px 16px; }
+.streak-box h4 { font-size: 11px; font-weight: 500; color: var(--text2); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.3px; }
+.streak-days { display: flex; gap: 3px; flex-wrap: wrap; margin-top: 6px; }
+.sd {
+  width: 26px; height: 26px; border-radius: var(--radius); display: flex;
+  align-items: center; justify-content: center; font-size: 9px; font-weight: 500;
+}
+.sd.g { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-border); }
+.sd.r { background: var(--red-bg); color: var(--red); border: 1px solid var(--red-border); }
+.streak-val { font-size: 22px; font-weight: 600; }
+.streak-val.g { color: var(--green); }
+.streak-val.r { color: var(--red); }
+
+/* Tabs */
+.tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border2); margin-bottom: 18px; }
+.tab {
+  padding: 10px 18px; font-size: 13px; font-weight: 500; cursor: pointer;
+  color: var(--text3); border-bottom: 2px solid transparent; margin-bottom: -1px;
+  transition: color 0.15s, border-color 0.15s;
+}
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--blue); border-bottom-color: var(--blue); }
+
+@media (max-width: 600px) {
+  .mapper-grid { grid-template-columns: 1fr; }
+  .streak-grid { grid-template-columns: 1fr; }
+  .stats-row { grid-template-columns: repeat(2, 1fr); }
+  .day-pnl { display: none; }
+  .cal-day { min-height: 32px; }
+}
+
+.loading-overlay {
+  position: fixed; inset: 0; background: rgba(255,255,255,0.85);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 999; display: none;
+}
+.spinner {
+  width: 28px; height: 28px; border: 2.5px solid var(--border);
+  border-top-color: var(--blue); border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<div class="loading-overlay" id="loader"><div class="spinner"></div></div>
+
+<nav class="nav">
+  <a class="nav-logo" href="index.html">
+    <span class="dot"></span>TradePulse
+  </a>
+  <span class="nav-tag">F&amp;O P&amp;L Analyser</span>
+  <div class="nav-right">
+    <span id="navMeta" style="font-size:12px;color:var(--text3)"></span>
+    <button class="btn sm" id="navReset" onclick="resetApp()" style="display:none">+ New Report</button>
+  </div>
+</nav>
+
+<div class="page" id="uploadPage">
+  <div class="upload-card">
+    <h2>Analyse your F&amp;O trades</h2>
+    <p>Upload a CSV / Excel file or paste rows. The system skips the report details and parses pure data tables automatically.</p>
+
+    <textarea class="paste-area" id="pasteArea" placeholder="Paste rows from Excel here..."></textarea>
+    <div class="upload-actions" style="margin-top:14px">
+      <button class="btn primary" onclick="parsePaste()">Analyse trades</button>
+    </div>
+
+    <div class="divider-text">or upload a file</div>
+
+    <div class="file-zone" onclick="document.getElementById('fileInput').click()" id="fileZone">
+      <span class="ico">📁</span>
+      <span>Click to upload .xlsx, .xls or .csv</span>
+    </div>
+    <input type="file" id="fileInput" accept=".csv,.xlsx,.xls">
+    <div class="err-msg" id="uploadErr"></div>
+  </div>
+</div>
+
+<div class="page" id="mapperPage" style="display:none">
+  <div class="mapper-card">
+    <h2>Map your columns</h2>
+    <div class="sub">We found <strong id="rowCount">0</strong> rows of pure trade data. Verify column headers mapping below.</div>
+    <div class="mapper-grid" id="mapperGrid"></div>
+    <div style="display:flex;gap:8px">
+      <button class="btn primary" onclick="runAnalysis()">Build dashboard</button>
+      <button class="btn" onclick="goBackUpload()">Back</button>
+    </div>
+    <div class="err-msg" id="mapperErr"></div>
+  </div>
+</div>
+
+<div class="page" id="dashboard">
+  <div class="dash-header">
+    <div>
+      <h1 id="dashTitle">P&amp;L Dashboard</h1>
+      <div class="meta" id="dashMeta"></div>
+    </div>
+    <button class="btn sm" onclick="resetApp()">+ New Report</button>
+  </div>
+
+  <div class="stats-row" id="statsRow"></div>
+
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab(this,'calView')">Calendar</div>
+    <div class="tab" onclick="switchTab(this,'monthView')">Monthly</div>
+    <div class="tab" onclick="switchTab(this,'streakView')">Streaks</div>
+  </div>
+
+  <div id="calView">
+    <div class="panel">
+      <div class="panel-head">
+        <div style="display:flex;align-items:center;gap:10px">
+          <button class="cal-nav-btn" onclick="chgMo(-1)">‹</button>
+          <span class="month-lbl" id="moLbl"></span>
+          <button class="cal-nav-btn" onclick="chgMo(1)">›</button>
+          <select class="yr-sel" id="yrSel" onchange="chgYr()"></select>
+        </div>
+        <div class="legend">
+          <div class="leg"><div class="leg-sq" style="background:var(--green-bg);border:1px solid var(--green-border)"></div>Profitable</div>
+          <div class="leg"><div class="leg-sq" style="background:var(--red-bg);border:1px solid var(--red-border)"></div>Loss</div>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="cal-grid" id="calGrid"></div>
+      </div>
+    </div>
+    <div class="detail-panel" id="detailPanel">
+      <div class="detail-title" id="detailTitle"></div>
+      <div style="overflow-x: auto;">
+        <table class="dtable"><thead id="dhead"></thead><tbody id="dbody"></tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <div id="monthView" style="display:none">
+    <div class="panel">
+      <div class="panel-head">Monthly Overview</div>
+      <div class="panel-body">
+        <div class="bar-wrap" id="barWrap"></div>
+        <div class="bar-axis"></div>
+        <div id="monthTable" style="margin-top:16px"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="streakView" style="display:none">
+    <div class="panel">
+      <div class="panel-head">Trading Streaks</div>
+      <div class="panel-body">
+        <div class="streak-grid" id="streakGrid"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let rows=[], headers=[], cols={}, daily={}, allYears=[], curY, curM, useCharges=false;
+
+// ── Smart Header Detection ────────────────────────────────────────────────
+function findDataStart(dataArray) {
+  const keywords = ['date', 'symbol', 'scrip', 'realized', 'quantity', 'qty', 'p&l', 'profit', 'buy', 'sell'];
+  for (let i = 0; i < Math.min(dataArray.length, 100); i++) {
+    const row = dataArray[i];
+    const rowValues = Object.values(row).map(v => String(v).toLowerCase());
+    const matchCount = keywords.filter(k => rowValues.some(rv => rv.includes(k))).length;
+    if (matchCount >= 4) {
+      const data = dataArray.slice(i + 1).filter(r => {
+        const vals = Object.values(r).join('').toLowerCase();
+        return vals && !vals.includes('total') && !vals.includes('realised trades');
+      });
+      return { headers: Object.values(row), data };
+    }
+  }
+  return { headers: Object.keys(dataArray[0] || {}), data: dataArray };
+}
+
+function handleFile(file){
+  if(!file) return;
+  showLoader(true);
+  const ext = file.name.split('.').pop().toLowerCase();
+  const reader = new FileReader();
+  
+  reader.onload = e => {
+    if(ext === 'csv') {
+      const r = Papa.parse(e.target.result, {header:false, skipEmptyLines:true});
+      const processed = findDataStart(r.data);
+      headers = processed.headers;
+      rows = processed.data.map(arr => {
+        let obj = {}; 
+        headers.forEach((h, idx) => obj[h] = arr[idx]);
+        return obj;
+      });
+    } else {
+      const wb = XLSX.read(e.target.result, {type:'array', cellDates:true});
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rawJson = XLSX.utils.sheet_to_json(ws, {header:1, defval:''});
+      const processed = findDataStart(rawJson);
+      headers = processed.headers;
+      rows = processed.data.map(arr => {
+        let obj = {}; 
+        headers.forEach((h, idx) => obj[h] = arr[idx]);
+        return obj;
+      });
+    }
+    showLoader(false);
+    autoMap();
+  };
+  if(ext === 'csv') reader.readAsText(file); else reader.readAsArrayBuffer(file);
+}
+
+document.getElementById('fileInput').addEventListener('change', e => handleFile(e.target.files[0]));
+
+function parsePaste(){
+  const raw = document.getElementById('pasteArea').value.trim();
+  const lines = raw.split('\n').map(l => l.split('\t'));
+  const processed = findDataStart(lines);
+  headers = processed.headers;
+  rows = processed.data.map(arr => {
+    let obj = {}; 
+    headers.forEach((h, idx) => obj[h] = (arr[idx]||'').trim());
+    return obj;
+  });
+  autoMap();
+}
+
+function autoMap(){
+  const rx = { 
+    date: /date|time/i, 
+    pnl: /p[&n].?l|profit|realized/i, 
+    sym: /symbol|scrip/i, 
+    qty: /qty|quantity/i, 
+    buy: /buy.?price|avg.?buy/i, 
+    sell: /sell.?price|avg.?sell/i 
+  };
+  cols = {};
+  headers.forEach(h => { for(const[k,p] of Object.entries(rx)) if(!cols[k]&&p.test(h)) cols[k]=h; });
+  document.getElementById('rowCount').textContent = rows.length;
+  buildMapper();
+  document.getElementById('uploadPage').style.display='none';
+  document.getElementById('mapperPage').style.display='block';
+}
+
+function buildMapper(){
+  const fields=[{k:'date',l:'Date'},{k:'pnl',l:'Gross P&L'},{k:'sym',l:'Symbol'},{k:'qty',l:'Quantity'},{k:'buy',l:'Buy Price'},{k:'sell',l:'Sell Price'}];
+  let gridHTML = fields.map(f=>`
+    <div class="mf"><label>${f.l}</label>
+    <select id="mp_${f.k}"><option value="">-- skip --</option>
+    ${headers.map(h=>`<option value="${h}"${cols[f.k]===h?' selected':''}>${h}</option>`).join('')}
+    </select></div>`).join('');
+    
+  gridHTML += `
+    <div class="charge-box">
+      <label style="display:block; font-size:12px; font-weight:600; color:var(--text); margin-bottom:8px;">Charges Calculation</label>
+      <select id="mp_charges">
+        <option value="none">Gross P&L Only</option>
+        <option value="discount" selected>Estimate Net P&L</option>
+      </select>
+    </div>`;
+    
+  document.getElementById('mapperGrid').innerHTML = gridHTML;
+}
+
+function runAnalysis(){
+  ['date','pnl','sym','qty','buy','sell'].forEach(k=>cols[k]=document.getElementById('mp_'+k).value);
+  useCharges = document.getElementById('mp_charges').value === 'discount';
+  if(!cols.pnl) { showErr('mapperErr', 'Map at least the Gross P&L column.'); return; }
+  buildDaily(); showDashboard();
+}
+
+function parseD(v) {
+  if (!v) return null;
+  if (v instanceof Date) return v;
+  let s = String(v).trim();
+  if (!s) return null;
+
+  let cleanS = s.replace(/-/g, ' ');
+  let d = new Date(cleanS);
+  if (!isNaN(d)) return d;
+
+  let m;
+  if ((m = s.match(/^(\d{1,2})[\/\-\s](\d{1,2})[\/\-\s](\d{4})$/))) {
+    return new Date(+m[3], +m[2] - 1, +m[1]);
+  }
+  if ((m = s.match(/^(\d{4})[\/\-\s](\d{1,2})[\/\-\s](\d{1,2})$/))) {
+    return new Date(+m[1], +m[2] - 1, +m[3]);
+  }
+  return null;
+}
+
+function parseN(v){ return parseFloat(String(v).replace(/[₹,\s]/g,'')) || NaN; }
+
+function fmtPnl(n, short=false){
+  const a=Math.abs(n), sign=n<0?'-':'+';
+  if(short){
+    if(a>=100000) return sign+'₹'+(a/100000).toFixed(1)+'L';
+    if(a>=1000) return sign+'₹'+Math.round(a/100)/10+'K';
+    return sign+'₹'+Math.round(a);
+  }
+  return (n<0?'-':'+')+' ₹'+a.toLocaleString('en-IN',{maximumFractionDigits:2});
+}
+
+function buildDaily(){
+  daily={};
+  rows.forEach(r=>{
+    let dt = parseD(r[cols.date]);
+    if (!dt) { dt = new Date(); } // grace fallback for reports missing the date column
+    const k = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+    let pnl = parseN(r[cols.pnl]);
+    if(isNaN(pnl)) return;
+
+    let charges = 0;
+    if(useCharges){
+      const q = Math.abs(parseN(r[cols.qty])), bp = parseN(r[cols.buy]), sp = parseN(r[cols.sell]);
+      const turn = (bp+sp)*q;
+      if(turn>0){
+        const isOpt = /CE|PE|OPT/i.test(r[cols.sym]);
+        const stt = isOpt ? (sp*q*0.00125) : (sp*q*0.0002);
+        const exc = isOpt ? (turn*0.000495) : (turn*0.0000173);
+        const brk = 40; 
+        const gst = (brk + exc) * 0.18;
+        charges = brk + stt + exc + gst + (turn*0.000001) + (isOpt ? bp*q*0.00003 : bp*q*0.00002);
+      }
+    }
+    if(!daily[k]) daily[k] = {pnl:0, gross:0, charges:0, trades:[]};
+    daily[k].pnl += (pnl - charges);
+    daily[k].gross += pnl;
+    daily[k].charges += charges;
+    
+    r._gross = pnl;
+    r._charges = charges;
+    r._net = pnl - charges;
+    daily[k].trades.push(r);
+  });
+}
+
+function showDashboard(){
+  document.getElementById('mapperPage').style.display='none';
+  document.getElementById('dashboard').style.display='block';
+  document.getElementById('navReset').style.display='inline-flex';
+
+  const keys = Object.keys(daily).sort();
+  allYears = [...new Set(keys.map(k=>+k.slice(0,4)))].sort();
+  const last = keys[keys.length-1];
+  curY = +last.slice(0,4); curM = +last.slice(5,7)-1;
+
+  buildStats(keys);
+  buildBars(keys);
+  buildStreaks(keys);
+  buildYrSel();
+  renderCal();
+
+  const from=new Date(keys[0]+'T00:00:00'), to=new Date(last+'T00:00:00');
+  document.getElementById('dashTitle').textContent = useCharges ? 'Net P&L Dashboard' : 'Gross P&L Dashboard';
+  document.getElementById('dashMeta').textContent=
+    `${rows.length} rows processed · ${keys.length} trading days · ${from.toLocaleDateString('en-IN',{month:'short',year:'numeric'})} – ${to.toLocaleDateString('en-IN',{month:'short',year:'numeric'})}`;
+  document.getElementById('navMeta').textContent=`${rows.length} trades`;
+}
+
+function buildStats(keys){
+  const netPnls = keys.map(k=>daily[k].pnl);
+  const grossTotal = keys.map(k=>daily[k].gross).reduce((a,b)=>a+b,0);
+  const chargesTotal = keys.map(k=>daily[k].charges).reduce((a,b)=>a+b,0);
+  const totalNet = netPnls.reduce((a,b)=>a+b,0);
+  
+  const wins=netPnls.filter(p=>p>0), losses=netPnls.filter(p=>p<=0);
+  const wr=keys.length?Math.round(wins.length/keys.length*100):0;
+  const best=Math.max(...netPnls), worst=Math.min(...netPnls);
+  
+  let cards = [];
+  if (useCharges) {
+    cards.push({l:'Net P&L',v:fmtPnl(totalNet),c:totalNet>=0?'g':'r',s:`After charges`});
+    cards.push({l:'Charges',v:fmtPnl(-chargesTotal),c:'r',s:`Estimated taxes & fees`});
+    cards.push({l:'Gross P&L',v:fmtPnl(grossTotal),c:grossTotal>=0?'g':'r',s:`Before charges`});
+  } else {
+    cards.push({l:'Gross P&L',v:fmtPnl(totalNet),c:totalNet>=0?'g':'r',s:`Before charges`});
+  }
+  cards.push(
+    {l:'Win Rate',v:wr+'%',c:wr>=50?'g':'r',s:`${wins.length}W / ${losses.length}L`},
+    {l:'Best Day',v:fmtPnl(best,true),c:'g',s:keys[netPnls.indexOf(best)]},
+    {l:'Worst Day',v:fmtPnl(worst,true),c:'r',s:keys[netPnls.indexOf(worst)]}
+  );
+  
+  document.getElementById('statsRow').innerHTML=cards.map(c=>`
+    <div class="stat-box">
+      <div class="slbl">${c.l}</div>
+      <div class="sval ${c.c}">${c.v}</div>
+      <div class="ssub">${c.s}</div>
+    </div>`).join('');
+}
+
+function renderCal(){
+  const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+  document.getElementById('moLbl').textContent=MONTHS[curM]+' '+curY;
+  const g=document.getElementById('calGrid');
+  g.innerHTML=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<div class="cal-dh">${d}</div>`).join('');
+  const first=new Date(curY,curM,1).getDay();
+  for(let i=0;i<first;i++) g.innerHTML+=`<div class="cal-day empty"></div>`;
+  const dim=new Date(curY,curM+1,0).getDate();
+  for(let d=1;d<=dim;d++){
+    const k=`${curY}-${String(curM+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const data=daily[k];
+    let cls='cal-day', extra='', oc='';
+    if(data){
+      cls += data.pnl>=0?' profit':' loss';
+      extra = `<div class="day-pnl">${fmtPnl(data.pnl, true)}</div>`;
+      oc = `onclick="showDetail('${k}')"`;
+    } else cls+=' no-trade';
+    g.innerHTML+=`<div class="${cls}" ${oc}><div class="day-num">${d}</div>${extra}</div>`;
+  }
+}
+
+function showDetail(k){
+  const data=daily[k];
+  const panel=document.getElementById('detailPanel');
+  const isProfit = data.pnl>=0;
+  const badgeText = useCharges ? `${fmtPnl(data.pnl)} Net` : fmtPnl(data.pnl);
+  document.getElementById('detailTitle').innerHTML = `<span class="detail-badge ${isProfit?'g':'r'}">${isProfit?'▲':'▼'} ${badgeText}</span> <span style="font-size:11px;color:var(--text3)">${data.trades.length} trades processed on this day</span>`;
+
+  const tcols=[];
+  if(cols.sym)  tcols.push({k:cols.sym, l:'Instrument'});
+  if(cols.qty)  tcols.push({k:cols.qty, l:'Qty'});
+  if(cols.buy)  tcols.push({k:cols.buy, l:'Buy P.'});
+  if(cols.sell) tcols.push({k:cols.sell, l:'Sell P.'});
+  
+  if (useCharges) {
+      tcols.push({k:'_gross', l:'Gross P&L', isNum:true});
+      tcols.push({k:'_charges', l:'Charges', isCharge:true});
+      tcols.push({k:'_net', l:'Net P&L', isNum:true});
+  } else {
+      tcols.push({k:'_gross', l:'P&L', isNum:true});
+  }
+
+  document.getElementById('dhead').innerHTML = `<tr>${tcols.map(c=>`<th>${c.l}</th>`).join('')}</tr>`;
+  document.getElementById('dbody').innerHTML = data.trades.map(t=>`<tr>${tcols.map(c=>{
+    if(c.isNum){
+       const n=t[c.k]||0; 
+       return `<td class="${n>=0?'td-g':'td-r'}">${fmtPnl(n)}</td>`;
+    }
+    if(c.isCharge){ return `<td class="td-r">-${fmtPnl(t[c.k]||0)}</td>`; }
+    return `<td>${t[c.k]||'—'}</td>`;
+  }).join('')}</tr>`).join('');
+  panel.style.display='block';
+}
+
+function buildBars(keys){
+  const mo={};
+  keys.forEach(k=>{const ym=k.slice(0,7);if(!mo[ym])mo[ym]=0;mo[ym]+=daily[k].pnl;});
+  const mkeys=Object.keys(mo).sort(), vals=mkeys.map(k=>mo[k]);
+  const mx=Math.max(...vals.map(Math.abs),1);
+
+  document.getElementById('barWrap').innerHTML=mkeys.map((k,i)=>{
+    const v=vals[i], pct=Math.abs(v)/mx*95;
+    const [yr,m]=k.split('-');
+    const lbl=new Date(+yr,+m-1,1).toLocaleString('en-IN',{month:'short'})+" '"+yr.slice(2);
+    return `<div class="bc" onclick="jumpMo(${+yr},${+m-1})" title="${fmtPnl(v)}">
+      <div class="bbar ${v>=0?'pg':'pr'}" style="height:${pct}%"></div>
+      <div class="blbl">${lbl}</div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('monthTable').innerHTML=`
+    <table class="dtable">
+      <thead><tr><th>Month</th><th>${useCharges ? 'Net ' : ''}P&L</th><th>Trading Days</th><th>Best Day</th></tr></thead>
+      <tbody>${mkeys.map((k,i)=>{
+        const v=vals[i];
+        const mDays=keys.filter(d=>d.startsWith(k));
+        const best=Math.max(...mDays.map(d=>daily[d].pnl));
+        const [yr,m]=k.split('-');
+        const lbl=new Date(+yr,+m-1,1).toLocaleString('en-IN',{month:'long',year:'numeric'});
+        return `<tr>
+          <td>${lbl}</td>
+          <td class="${v>=0?'td-g':'td-r'}">${fmtPnl(v)}</td>
+          <td>${mDays.length}</td>
+          <td class="td-g">${fmtPnl(best)}</td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table>`;
+}
+
+function buildStreaks(keys){
+  let bestWin=0, bestLoss=0, curW=0, curL=0, bwDays=[], blDays=[], tmpW=[], tmpL=[];
+  keys.forEach(k=>{
+    const p=daily[k].pnl;
+    if(p>0){ curW++;tmpW.push(k);curL=0;tmpL=[];if(curW>bestWin){bestWin=curW;bwDays=[...tmpW];} }
+    else { curL++;tmpL.push(k);curW=0;tmpW=[];if(curL>bestLoss){bestLoss=curL;blDays=[...tmpL];} }
+  });
+  document.getElementById('streakGrid').innerHTML=`
+    <div class="streak-box">
+      <h4>Best win streak</h4>
+      <div class="streak-val g">${bestWin} days</div>
+      <div class="streak-days">${bwDays.map(k=>{const d=new Date(k+'T00:00:00');return`<div class="sd g">${d.getDate()}</div>`;}).join('')}</div>
+    </div>
+    <div class="streak-box">
+      <h4>Worst loss streak</h4>
+      <div class="streak-val r">${bestLoss} days</div>
+      <div class="streak-days">${blDays.map(k=>{const d=new Date(k+'T00:00:00');return`<div class="sd r">${d.getDate()}</div>`;}).join('')}</div>
+    </div>`;
+}
+
+function buildYrSel(){ document.getElementById('yrSel').innerHTML=allYears.map(y=>`<option value="${y}"${y===curY?' selected':''}>${y}</option>`).join(''); }
+function chgMo(d){ curM+=d; if(curM<0){curM=11;curY--;} if(curM>11){curM=0;curY++;} renderCal(); }
+function chgYr(){ curY=+document.getElementById('yrSel').value; renderCal(); }
+function jumpMo(y,m){ curY=y; curM=m; switchTab(document.querySelector('.tab'),'calView'); renderCal(); }
+function switchTab(el, view){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  ['calView','monthView','streakView'].forEach(v=>document.getElementById(v).style.display=v===view?'block':'none');
+  document.getElementById('detailPanel').style.display='none';
+}
+function resetApp(){ location.reload(); }
+function showLoader(v){ document.getElementById('loader').style.display=v?'flex':'none'; }
+function showErr(id,msg){ alert(msg); }
+function goBackUpload(){ location.reload(); }
+</script>
+</body>
+</html>
